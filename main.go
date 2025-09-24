@@ -8,8 +8,14 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 )
+
+type fileInfo struct {
+	path string
+	size int64
+}
 
 func main() {
 	if len(os.Args) < 2 {
@@ -43,7 +49,6 @@ func main() {
 
 	err := filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
-			// Skip unreadable entries but continue traversal
 			return nil
 		}
 		if info.IsDir() {
@@ -103,7 +108,8 @@ func main() {
 		return
 	}
 
-	// Duplicates stage: same size ordering as above; do not sort hash subgroups.
+	// Duplicates stage
+	fileIndex := make(map[int]fileInfo) // <-- FIX: keep numbering
 	counter := 1
 	for _, size := range sizes {
 		paths := fileGroups[size]
@@ -111,18 +117,15 @@ func main() {
 			continue
 		}
 
-		// hash -> []fullpaths (within this size only)
 		hashGroups := make(map[string][]string)
 		for _, p := range paths {
 			h, err := fileHashMD5(p)
 			if err != nil {
-				// Skip unreadable files
 				continue
 			}
 			hashGroups[h] = append(hashGroups[h], p)
 		}
 
-		// Check if this size has any duplicate hashes
 		hasDup := false
 		for _, list := range hashGroups {
 			if len(list) > 1 {
@@ -135,7 +138,6 @@ func main() {
 		}
 
 		fmt.Printf("\n%d bytes\n", size)
-		// You don't have to sort hash subgroups; iterate as-is.
 		for h, list := range hashGroups {
 			if len(list) < 2 {
 				continue
@@ -143,10 +145,66 @@ func main() {
 			fmt.Printf("Hash: %s\n", h)
 			for _, p := range list {
 				fmt.Printf("%d. %s\n", counter, p)
+				fileIndex[counter] = fileInfo{path: p, size: size}
 				counter++
 			}
 		}
 	}
+
+	// Deletion stage
+	var delAnswer string
+	for {
+		fmt.Print("\nDelete files?\n")
+		line, _ := reader.ReadString('\n')
+		delAnswer = strings.TrimSpace(strings.ToLower(line))
+		if delAnswer == "yes" || delAnswer == "no" {
+			break
+		}
+		fmt.Print("Wrong option\n")
+	}
+	if delAnswer == "no" {
+		return
+	}
+
+	var totalFreed int64
+	for {
+		fmt.Print("\nEnter file numbers to delete:\n")
+		line, _ := reader.ReadString('\n')
+		line = strings.TrimSpace(line)
+		if line == "" {
+			fmt.Print("Wrong format\n")
+			continue
+		}
+		parts := strings.Fields(line)
+		valid := true
+		var nums []int
+		for _, p := range parts {
+			n, err := strconv.Atoi(p)
+			if err != nil {
+				valid = false
+				break
+			}
+			if _, ok := fileIndex[n]; !ok {
+				valid = false
+				break
+			}
+			nums = append(nums, n)
+		}
+		if !valid {
+			fmt.Print("Wrong format\n")
+			continue
+		}
+		for _, n := range nums {
+			info := fileIndex[n]
+			err := os.Remove(info.path)
+			if err == nil {
+				totalFreed += info.size
+			}
+		}
+		break
+	}
+
+	fmt.Printf("Total freed up space: %d bytes\n", totalFreed)
 }
 
 func fileHashMD5(path string) (string, error) {
