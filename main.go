@@ -26,8 +26,10 @@ func main() {
 
 	fmt.Print("Enter file format:\n")
 	reader := bufio.NewReader(os.Stdin)
-	formatInput, _ := reader.ReadString('\n')
-	formatInput = strings.TrimSpace(formatInput)
+	formatInput, ok := readLine(reader)
+	if !ok {
+		return
+	}
 	formatInput = strings.ToLower(formatInput)
 
 	var sortOption string
@@ -37,8 +39,11 @@ func main() {
 		fmt.Print("2. Ascending\n\n")
 		fmt.Print("Enter a sorting option:\n")
 
-		line, _ := reader.ReadString('\n')
-		sortOption = strings.TrimSpace(line)
+		line, ok := readLine(reader)
+		if !ok {
+			return
+		}
+		sortOption = line
 		if sortOption == "1" || sortOption == "2" {
 			break
 		}
@@ -96,8 +101,11 @@ func main() {
 	var dupAnswer string
 	for {
 		fmt.Print("\nCheck for duplicates?\n")
-		line, _ := reader.ReadString('\n')
-		dupAnswer = strings.TrimSpace(strings.ToLower(line))
+		line, ok := readLine(reader)
+		if !ok {
+			return
+		}
+		dupAnswer = strings.ToLower(line)
 		if dupAnswer == "yes" || dupAnswer == "no" {
 			break
 		}
@@ -109,7 +117,7 @@ func main() {
 	}
 
 	// Duplicates stage
-	fileIndex := make(map[int]fileInfo) // <-- FIX: keep numbering
+	fileIndex := make(map[int]fileInfo)
 	counter := 1
 	for _, size := range sizes {
 		paths := fileGroups[size]
@@ -151,12 +159,22 @@ func main() {
 		}
 	}
 
+	// Files of equal size can still differ in content, so the index may be
+	// empty here. Asking which numbers to delete would then have no valid
+	// answer at all.
+	if len(fileIndex) == 0 {
+		return
+	}
+
 	// Deletion stage
 	var delAnswer string
 	for {
 		fmt.Print("\nDelete files?\n")
-		line, _ := reader.ReadString('\n')
-		delAnswer = strings.TrimSpace(strings.ToLower(line))
+		line, ok := readLine(reader)
+		if !ok {
+			return
+		}
+		delAnswer = strings.ToLower(line)
 		if delAnswer == "yes" || delAnswer == "no" {
 			break
 		}
@@ -169,8 +187,10 @@ func main() {
 	var totalFreed int64
 	for {
 		fmt.Print("\nEnter file numbers to delete:\n")
-		line, _ := reader.ReadString('\n')
-		line = strings.TrimSpace(line)
+		line, ok := readLine(reader)
+		if !ok {
+			return
+		}
 		if line == "" {
 			fmt.Print("Wrong format\n")
 			continue
@@ -205,6 +225,17 @@ func main() {
 	}
 
 	fmt.Printf("Total freed up space: %d bytes\n", totalFreed)
+}
+
+// readLine reads one line from the reader and trims it. It reports false once
+// the input is exhausted, so a prompt loop stops instead of spinning on an
+// endless run of empty strings.
+func readLine(reader *bufio.Reader) (string, bool) {
+	line, err := reader.ReadString('\n')
+	if err != nil && line == "" {
+		return "", false
+	}
+	return strings.TrimSpace(line), true
 }
 
 func fileHashMD5(path string) (string, error) {
